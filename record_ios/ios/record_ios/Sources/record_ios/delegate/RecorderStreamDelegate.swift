@@ -121,21 +121,6 @@ class RecorderStreamDelegate: NSObject, AudioRecordingStreamDelegate {
     stop { path in }
   }
   
-  // Set up AGC & echo cancel
-  private func setVoiceProcessing(echoCancel: Bool, autoGain: Bool, audioEngine: AVAudioEngine) throws {
-    if #available(iOS 13.0, *) {
-      do {
-        try audioEngine.inputNode.setVoiceProcessingEnabled(echoCancel)
-        audioEngine.inputNode.isVoiceProcessingAGCEnabled = autoGain
-      } catch {
-        throw RecorderError.error(
-          message: "Failed to setup voice processing",
-          details: "Echo cancel error: \(error)"
-        )
-      }
-    }
-  }
-  
   private func updateAmplitudeInt16(buffer: AVAudioPCMBuffer) {
     guard let channelData = buffer.int16ChannelData else {
       return
