@@ -85,6 +85,20 @@ extension AudioRecordingDelegate {
     }
   }
 
+  func setVoiceProcessing(echoCancel: Bool, autoGain: Bool, audioEngine: AVAudioEngine) throws {
+    if #available(iOS 13.0, *) {
+      do {
+        try audioEngine.inputNode.setVoiceProcessingEnabled(echoCancel)
+        audioEngine.inputNode.isVoiceProcessingAGCEnabled = autoGain
+      } catch {
+        throw RecorderError.error(
+          message: "Failed to setup voice processing",
+          details: "Echo cancel error: \(error)"
+        )
+      }
+    }
+  }
+
   private func setInput(_ config: RecordConfig) throws {
     guard let device = config.device else {
       return

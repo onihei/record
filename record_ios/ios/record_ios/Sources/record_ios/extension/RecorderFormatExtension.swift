@@ -154,6 +154,89 @@ extension AudioRecordingDelegate {
     return settings
   }
   
+  func getAssetWriterOutputSettings(config: RecordConfig) throws -> [String : Any] {
+    var settings: [String : Any]
+
+    switch config.encoder {
+    case AudioEncoder.aacLc.rawValue:
+      settings = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVEncoderBitRateKey: config.bitRate,
+        AVSampleRateKey: config.sampleRate,
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    case AudioEncoder.aacEld.rawValue:
+      settings = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC_ELD_V2,
+        AVEncoderBitRateKey: config.bitRate,
+        AVSampleRateKey: config.sampleRate,
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    case AudioEncoder.aacHe.rawValue:
+      settings = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC_HE_V2,
+        AVEncoderBitRateKey: config.bitRate,
+        AVSampleRateKey: config.sampleRate,
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    case AudioEncoder.flac.rawValue:
+      settings = [
+        AVFormatIDKey: kAudioFormatFLAC,
+        AVSampleRateKey: config.sampleRate,
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    case AudioEncoder.opus.rawValue:
+      let opusSampleRates = [8000, 12000, 16000, 24000, 48000] as [NSNumber]
+      settings = [
+        AVFormatIDKey: kAudioFormatOpus,
+        AVEncoderBitRateKey: config.bitRate,
+        AVSampleRateKey: nearestValue(values: opusSampleRates, value: config.sampleRate as NSNumber, key: "opus sample rate"),
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    default:
+      settings = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVEncoderBitRateKey: config.bitRate,
+        AVSampleRateKey: config.sampleRate,
+        AVNumberOfChannelsKey: config.numChannels,
+      ]
+    }
+
+    // Validate sample rate and bitrate against converter capabilities
+    guard let inFormat = AVAudioFormat(settings: getInputSettings(config: config)) else {
+      throw RecorderError.error(message: "Failed to start recording", details: "Input format initialization failure.")
+    }
+    guard let outFormat = AVAudioFormat(settings: settings) else {
+      throw RecorderError.error(message: "Failed to start recording", details: "Output format initialization failure.")
+    }
+    guard let converter = AVAudioConverter(from: inFormat, to: outFormat) else {
+      throw RecorderError.error(message: "Failed to start recording", details: "Format conversion isn't possible. Format or configuration is not supported.")
+    }
+
+    if let sampleRate = settings[AVSampleRateKey] as? NSNumber,
+       let sampleRates = converter.availableEncodeSampleRates {
+      settings[AVSampleRateKey] = nearestValue(values: sampleRates, value: sampleRate, key: "sample rates").floatValue
+    }
+
+    if let bitRate = settings[AVEncoderBitRateKey] as? NSNumber,
+       let bitRates = converter.availableEncodeBitRates {
+      settings[AVEncoderBitRateKey] = nearestValue(values: bitRates, value: bitRate, key: "bit rates").intValue
+    }
+
+    return settings
+  }
+
+  func getAssetWriterFileType(config: RecordConfig) -> AVFileType {
+    switch config.encoder {
+    case AudioEncoder.pcm16bits.rawValue, AudioEncoder.wav.rawValue:
+      return .wav
+    case AudioEncoder.amrNb.rawValue, AudioEncoder.amrWb.rawValue:
+      return .mobile3GPP
+    default:
+      return .m4a
+    }
+  }
+
   private func nearestValue(values: [NSNumber], value: NSNumber, key: String) -> NSNumber {
     // Sometimes converter does not give any good listing
     if values.count == 0 || (values.count == 1 && values[0] == 0) {
